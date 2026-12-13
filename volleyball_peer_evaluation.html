@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>排球低手擊球｜AI 同儕互評工具</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <header class="bg-indigo-700 text-white shadow-md">
+    <div class="max-w-5xl mx-auto px-4 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-bold flex items-center gap-2">🏐 排球「低手擊球」AI 同儕互評工具</h1>
+        <p class="text-indigo-100 text-sm mt-1">依據《國中七年級健康與體育領域【排球—低手擊球】同儕互評檢核表》設計</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <input id="apiKeyInput" type="password" placeholder="輸入 Gemini API Key"
+          class="px-3 py-1.5 rounded-lg text-sm text-slate-900 bg-white border border-indigo-300 focus:outline-none focus:ring-2 focus:ring-amber-400 w-56" />
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-6 space-y-6">
+    <!-- 班級與組別資訊 -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+      <h2 class="text-lg font-bold text-slate-800 mb-4">📝 課堂基本資料</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">班級</label>
+          <input id="className" type="text" value="七年 1 班"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">日期</label>
+          <input id="evalDate" type="date"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">擊球者（被評者）</label>
+          <input id="hitterName" type="text" placeholder="例：05 號"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">拋球者（觀察者）</label>
+          <input id="observerName" type="text" placeholder="例：12 號"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">影片情境</label>
+          <select id="sceneType" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+            <option value="課堂兩人拋接練習（10球）">課堂兩人拋接練習（10球）</option>
+            <option value="對牆／對空自主練習">對牆／對空自主練習</option>
+            <option value="比賽／實戰片段">比賽／實戰片段</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- 錄製或上傳影片 -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+      <h2 class="text-lg font-bold text-slate-800 mb-2">🎥 錄製上課影片或上傳比賽影片</h2>
+      <p class="text-sm text-slate-500 mb-4">可直接開啟鏡頭現場錄製練習片段，或從手機／電腦選取已錄好的課堂與比賽影片。</p>
+
+      <div class="flex flex-wrap gap-3 mb-4">
+        <button id="startCamBtn" type="button"
+          class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg transition">
+          📷 開啟相機準備錄影
+        </button>
+        <button id="recordBtn" type="button" disabled
+          class="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:bg-slate-300 text-white text-sm font-medium rounded-lg transition">
+          ⏺️ 開始錄製
+        </button>
+        <button id="stopBtn" type="button" disabled
+          class="px-4 py-2 bg-slate-700 hover:bg-slate-800 disabled:bg-slate-300 text-white text-sm font-medium rounded-lg transition">
+          ⏹️ 停止並載入影片
+        </button>
+        <label class="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-sm font-medium rounded-lg cursor-pointer transition">
+          📁 上傳影片檔（MP4 / MOV / WEBM）
+          <input id="videoFileInput" type="file" accept="video/*" capture="environment" class="hidden" />
+        </label>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div id="liveContainer" class="hidden">
+          <div class="text-xs font-semibold text-emerald-700 mb-1">即時相機畫面</div>
+          <video id="livePreview" autoplay muted playsinline class="w-full rounded-xl bg-black aspect-video object-cover"></video>
+        </div>
+        <div id="playbackContainer" class="hidden">
+          <div class="text-xs font-semibold text-indigo-700 mb-1">待評量影片預覽</div>
+          <video id="videoPreview" controls playsinline class="w-full rounded-xl bg-black aspect-video"></video>
+        </div>
+      </div>
+
+      <div class="mt-4">
+        <button id="analyzeBtn" type="button" disabled
+          class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-bold rounded-xl shadow-sm transition">
+          🚀 依《同儕互評檢核表》進行 AI 動作分析
+        </button>
+        <p id="statusMsg" class="text-sm text-center text-slate-600 mt-2"></p>
+      </div>
+    </section>
+
+    <!-- 評量結果與同儕互評表單 -->
+    <section id="resultSection" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
+        <h2 class="text-lg font-bold text-slate-800">📋 一、四大動作要領檢核（AI 初評＋同儕確認）</h2>
+        <span class="text-xs text-slate-500">同儕可依現場觀察微調 AI 判讀結果</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- 1. 預備姿勢 -->
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <div class="font-bold text-slate-800">1. 預備姿勢（膝微彎）</div>
+          <p class="text-xs text-slate-500">準備擊球時，雙腳與肩同寬，膝蓋是否有微彎降低重心？</p>
+          <select id="crit1" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+            <option value="每次都有做到">每次都有做到</option>
+            <option value="偶爾忘記彎膝">偶爾忘記彎膝</option>
+            <option value="身體站太直">身體站太直</option>
+          </select>
+          <p id="ev1" class="text-xs text-indigo-700 bg-indigo-50 p-2 rounded-lg hidden"></p>
+        </div>
+
+        <!-- 2. 手臂準備 -->
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <div class="font-bold text-slate-800">2. 手臂準備（手夾緊）</div>
+          <p class="text-xs text-slate-500">雙手手肘是否伸直並夾緊，讓前臂形成平坦的擊球面？</p>
+          <select id="crit2" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+            <option value="每次都有做到">每次都有做到</option>
+            <option value="偶爾會彎手肘">偶爾會彎手肘</option>
+            <option value="雙手容易分開">雙手容易分開</option>
+          </select>
+          <p id="ev2" class="text-xs text-indigo-700 bg-indigo-50 p-2 rounded-lg hidden"></p>
+        </div>
+
+        <!-- 3. 擊球部位 -->
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <div class="font-bold text-slate-800">3. 擊球部位（前臂打）</div>
+          <p class="text-xs text-slate-500">是否確實用前臂平坦處（手腕上方）擊球，而非用手掌或拳頭？</p>
+          <select id="crit3" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+            <option value="每次都有做到">每次都有做到</option>
+            <option value="偶爾打到手腕/手掌">偶爾打到手腕/手掌</option>
+            <option value="經常打錯位置">經常打錯位置</option>
+          </select>
+          <p id="ev3" class="text-xs text-indigo-700 bg-indigo-50 p-2 rounded-lg hidden"></p>
+        </div>
+
+        <!-- 4. 發力方式 -->
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <div class="font-bold text-slate-800">4. 發力方式（腿發力）</div>
+          <p class="text-xs text-slate-500">是否利用下肢（腿部）蹬伸力量送球，且手臂擺動不超過肩膀？</p>
+          <select id="crit4" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+            <option value="每次都有做到">每次都有做到</option>
+            <option value="偶爾過度揮手">偶爾過度揮手</option>
+            <option value="單純用手臂甩球">單純用手臂甩球</option>
+          </select>
+          <p id="ev4" class="text-xs text-indigo-700 bg-indigo-50 p-2 rounded-lg hidden"></p>
+        </div>
+      </div>
+
+      <!-- 二、控球穩定度 -->
+      <div class="border-t border-slate-100 pt-5 space-y-3">
+        <h2 class="text-lg font-bold text-slate-800">🎯 二、控球穩定度紀錄（通過標準：6 球以上）</h2>
+        <div class="flex flex-wrap items-center gap-4">
+          <label class="text-sm font-medium text-slate-700">成功送回球數（0～10 球）：</label>
+          <input id="successCount" type="range" min="0" max="10" value="6" class="w-48 accent-indigo-600" />
+          <span id="countDisplay" class="text-lg font-bold text-indigo-700">6 / 10 球</span>
+          <span id="passBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+            通過（6球以上）
+          </span>
+        </div>
+      </div>
+
+      <!-- 三、正向與具體回饋 -->
+      <div class="border-t border-slate-100 pt-5 space-y-4">
+        <h2 class="text-lg font-bold text-slate-800">💬 三、給夥伴的正向與具體回饋</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-semibold text-emerald-700 mb-1">★ 你做得最棒的地方是：</label>
+            <textarea id="strengthFeedback" rows="3"
+              placeholder="提示：膝蓋蹲得很低、雙手夾得很緊、球送得很穩..."
+              class="w-full p-3 border border-slate-300 rounded-xl text-sm"></textarea>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-amber-700 mb-1">★ 下次可以試試看的建議：</label>
+            <textarea id="improveFeedback" rows="3"
+              placeholder="提示：擊球時手肘再伸直一點、用腿部力量把球頂出去..."
+              class="w-full p-3 border border-slate-300 rounded-xl text-sm"></textarea>
+          </div>
+        </div>
+
+        <div id="promptBox" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-4">
+          <div class="text-xs font-bold text-amber-800 mb-1">🗣️ 同儕口頭互評引導句型参考：</div>
+          <ul id="promptList" class="list-disc list-inside text-sm text-amber-900 space-y-1"></ul>
+        </div>
+
+        <div class="flex flex-wrap gap-3 pt-2">
+          <button id="saveRecordBtn" type="button"
+            class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl transition">
+            💾 儲存本筆同儕互評紀錄
+          </button>
+          <button id="copyFeedbackBtn" type="button"
+            class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold rounded-xl transition">
+            📋 複製互評結果文字
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 課堂互評紀錄表 -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold text-slate-800">📊 課堂同儕互評紀錄彙整</h2>
+        <button id="exportCsvBtn" type="button"
+          class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition">
+          ⬇️ 匯出 CSV 成績單
+        </button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+              <th class="p-2.5">班級/日期</th>
+              <th class="p-2.5">擊球者</th>
+              <th class="p-2.5">觀察者</th>
+              <th class="p-2.5">膝微彎</th>
+              <th class="p-2.5">手夾緊</th>
+              <th class="p-2.5">前臂打</th>
+              <th class="p-2.5">腿發力</th>
+              <th class="p-2.5">成功球數</th>
+              <th class="p-2.5">結果</th>
+              <th class="p-2.5">正向回饋與建議</th>
+            </tr>
+          </thead>
+          <tbody id="recordsTbody" class="divide-y divide-slate-100">
+            <tr>
+              <td colspan="10" class="p-4 text-center text-slate-400">尚無儲存的互評紀錄</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // 初始化日期與 API Key 記憶
+    const evalDateInput = document.getElementById("evalDate");
+    evalDateInput.valueAsDate = new Date();
+
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    apiKeyInput.value = localStorage.getItem("gemini_volleyball_key") || "";
+    apiKeyInput.addEventListener("input", () => {
+      localStorage.setItem("gemini_volleyball_key", apiKeyInput.value.trim());
+    });
+
+    // 狀態變數
+    let currentVideoBlob = null;
+    let currentMimeType = "video/mp4";
+    let mediaStream = null;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    const savedRecords = [];
+
+    const liveContainer = document.getElementById("liveContainer");
+    const livePreview = document.getElementById("livePreview");
+    const playbackContainer = document.getElementById("playbackContainer");
+    const videoPreview = document.getElementById("videoPreview");
+    const analyzeBtn = document.getElementById("analyzeBtn");
+    const statusMsg = document.getElementById("statusMsg");
+
+    // 控球穩定度滑桿連動
+    const successCountInput = document.getElementById("successCount");
+    const countDisplay = document.getElementById("countDisplay");
+    const passBadge = document.getElementById("passBadge");
+
+    function updatePassStatus() {
+      const val = parseInt(successCountInput.value, 10);
+      countDisplay.textContent = `${val} / 10 球`;
+      if (val >= 6) {
+        passBadge.textContent = "通過（6球以上）";
+        passBadge.className = "px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800";
+      } else {
+        passBadge.textContent = "繼續加油（5球以下）";
+        passBadge.className = "px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800";
+      }
+    }
+    successCountInput.addEventListener("input", updatePassStatus);
+
+    // 開啟相機與錄影
+    const startCamBtn = document.getElementById("startCamBtn");
+    const recordBtn = document.getElementById("recordBtn");
+    const stopBtn = document.getElementById("stopBtn");
+
+    startCamBtn.addEventListener("click", async () => {
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment" },
+          audio: false
+        });
+        livePreview.srcObject = mediaStream;
+        liveContainer.classList.remove("hidden");
+        recordBtn.disabled = false;
+        statusMsg.textContent = "相機已就緒，可點擊「開始錄製」拍攝學生擊球動作。";
+      } catch (err) {
+        alert("無法開啟相機，請確認瀏覽器權限或改用「上傳影片檔」功能。");
+      }
+    });
+
+    recordBtn.addEventListener("click", () => {
+      if (!mediaStream) return;
+      recordedChunks = [];
+      const options = MediaRecorder.isTypeSupported("video/webm;codecs=vp8")
+        ? { mimeType: "video/webm;codecs=vp8" }
+        : {};
+      mediaRecorder = new MediaRecorder(mediaStream, options);
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) recordedChunks.push(e.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        currentMimeType = mediaRecorder.mimeType || "video/webm";
+        currentVideoBlob = new Blob(recordedChunks, { type: currentMimeType });
+        videoPreview.src = URL.createObjectURL(currentVideoBlob);
+        playbackContainer.classList.remove("hidden");
+        analyzeBtn.disabled = false;
+        statusMsg.textContent = "影片錄製完成！請點擊下方按鈕進行 AI 尺規分析。";
+      };
+
+      mediaRecorder.start();
+      recordBtn.disabled = true;
+      stopBtn.disabled = false;
+      statusMsg.textContent = "🔴 錄製中... 請拍攝低手擊球動作。";
+    });
+
+    stopBtn.addEventListener("click", () => {
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        mediaRecorder.stop();
+      }
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(track => track.stop());
+        liveContainer.classList.add("hidden");
+      }
+      recordBtn.disabled = true;
+      stopBtn.disabled = true;
+    });
+
+    // 上傳影片檔案
+    document.getElementById("videoFileInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      currentVideoBlob = file;
+      currentMimeType = file.type || "video/mp4";
+      videoPreview.src = URL.createObjectURL(file);
+      playbackContainer.classList.remove("hidden");
+      analyzeBtn.disabled = false;
+      statusMsg.textContent = `已載入影片：${file.name}（${(file.size / 1024 / 1024).toFixed(1)} MB）`;
+    });
+
+    // 呼叫 Gemini API 進行影片評量
+    analyzeBtn.addEventListener("click", async () => {
+      const apiKey = apiKeyInput.value.trim();
+      if (!apiKey) {
+        alert("請先在頁面上方輸入 Gemini API Key！");
+        apiKeyInput.focus();
+        return;
+      }
+      if (!currentVideoBlob) {
+        alert("請先錄製或上傳影片！");
+        return;
+      }
+
+      analyzeBtn.disabled = true;
+      statusMsg.textContent = "⏳ 正在上傳影片至 Gemini 進行動作分析，請稍候...";
+
+      try {
+        // 1. 使用 Gemini Files API 上傳影片（Resumable Upload）
+        const startRes = await fetch(
+          `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: {
+              "X-Goog-Upload-Protocol": "resumable",
+              "X-Goog-Upload-Command": "start",
+              "X-Goog-Upload-Header-Content-Length": currentVideoBlob.size,
+              "X-Goog-Upload-Header-Content-Type": currentMimeType,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              file: { display_name: "volleyball_peer_eval_video" }
+            })
+          }
+        );
+
+        if (!startRes.ok) throw new Error("影片上傳初始化失敗，請檢查 API Key 是否正確。");
+        const uploadUrl = startRes.headers.get("X-Goog-Upload-URL");
+
+        const uploadRes = await fetch(uploadUrl, {
+          method: "POST",
+          headers: {
+            "Content-Length": currentVideoBlob.size,
+            "X-Goog-Upload-Offset": "0",
+            "X-Goog-Upload-Command": "upload, finalize"
+          },
+          body: currentVideoBlob
+        });
+
+        if (!uploadRes.ok) throw new Error("影片資料傳送失敗。");
+        const fileInfo = await uploadRes.json();
+        let fileUri = fileInfo.file.uri;
+        let fileName = fileInfo.file.name;
+        let fileState = fileInfo.file.state;
+
+        // 2. 輪詢等待檔案處理完成
+        while (fileState === "PROCESSING") {
+          statusMsg.textContent = "⏳ AI 正在解析影片影格與動作細節...";
+          await new Promise(r => setTimeout(r, 2500));
+          const checkRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${encodeURIComponent(apiKey)}`
+          );
+          const checkData = await checkRes.json();
+          fileState = checkData.state;
+        }
+
+        if (fileState !== "ACTIVE") {
+          throw new Error("影片處理失敗，請嘗試較短或 MP4 格式的影片。");
+        }
+
+        // 3. 呼叫模型依據檢核表評量
+        statusMsg.textContent = "🤖 正在依據排球低手擊球檢核表產出評量回饋...";
+        const scene = document.getElementById("sceneType").value;
+        const hitter = document.getElementById("hitterName").value || "受評學生";
+
+        const promptText = `
+請擔任國中健康與體育教師助教，嚴格依據《國中七年級健康與體育領域【排球—低手擊球】同儕互評檢核表》分析這段影片（情境：${scene}，擊球者：${hitter}）。
+
+請只回傳純 JSON 物件（不要包含 Markdown 標記），欄位與選項必須完全符合以下規定：
+{
+  "crit1_level": "只能三選一：'每次都有做到' 或 '偶爾忘記彎膝' 或 '身體站太直'",
+  "crit1_evidence": "觀察雙腳與肩同寬、膝蓋微彎降低重心的具體證據",
+  "crit2_level": "只能三選一：'每次都有做到' 或 '偶爾會彎手肘' 或 '雙手容易分開'",
+  "crit2_evidence": "觀察雙手手肘伸直並夾緊、前臂形成平坦擊球面的具體證據",
+  "crit3_level": "只能三選一：'每次都有做到' 或 '偶爾打到手腕/手掌' 或 '經常打錯位置'",
+  "crit3_evidence": "觀察是否用前臂平坦處（手腕上方）擊球的具體證據",
+  "crit4_level": "只能三選一：'每次都有做到' 或 '偶爾過度揮手' 或 '單純用手臂甩球'",
+  "crit4_evidence": "觀察下肢蹬伸發力且手臂擺動不超過肩膀的具體證據",
+  "success_count": 0到10之間的整數（代表10球中以前臂平面穩定送回的成功球數；若非完整10球請依穩定度合理換算0~10分）,
+  "strength_feedback": "★ 你做得最棒的地方（具體正向鼓勵語句，適合國中生）",
+  "improve_feedback": "★ 下次可以試試看的建議（單一聚焦、可操作的動作修正提示）",
+  "peer_prompts": ["同儕互評引導句1", "同儕互評引導句2"]
+}`;
+
+        const genRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{
+                parts: [
+                  { file_data: { mime_type: currentMimeType, file_uri: fileUri } },
+                  { text: promptText }
+                ]
+              }],
+              generationConfig: {
+                response_mime_type: "application/json",
+                temperature: 0.2
+              }
+            })
+          }
+        );
+
+        if (!genRes.ok) {
+          const errText = await genRes.text();
+          throw new Error(`AI 分析請求失敗：${errText}`);
+        }
+
+        const genData = await genRes.json();
+        const rawText = genData.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+        const result = JSON.parse(rawText);
+
+        // 填入表單
+        setSelectIfValid("crit1", result.crit1_level);
+        setSelectIfValid("crit2", result.crit2_level);
+        setSelectIfValid("crit3", result.crit3_level);
+        setSelectIfValid("crit4", result.crit4_level);
+
+        showEvidence("ev1", result.crit1_evidence);
+        showEvidence("ev2", result.crit2_evidence);
+        showEvidence("ev3", result.crit3_evidence);
+        showEvidence("ev4", result.crit4_evidence);
+
+        if (typeof result.success_count === "number") {
+          successCountInput.value = Math.min(10, Math.max(0, Math.round(result.success_count)));
+          updatePassStatus();
+        }
+
+        document.getElementById("strengthFeedback").value = result.strength_feedback || "";
+        document.getElementById("improveFeedback").value = result.improve_feedback || "";
+
+        const promptBox = document.getElementById("promptBox");
+        const promptList = document.getElementById("promptList");
+        promptList.innerHTML = "";
+        if (Array.isArray(result.peer_prompts) && result.peer_prompts.length > 0) {
+          result.peer_prompts.forEach(p => {
+            const li = document.createElement("li");
+            li.textContent = p;
+            promptList.appendChild(li);
+          });
+          promptBox.classList.remove("hidden");
+        }
+
+        statusMsg.textContent = "✅ AI 評量完成！請同儕一起檢視並確認下方檢核表內容。";
+      } catch (err) {
+        console.error(err);
+        statusMsg.textContent = `❌ 發生錯誤：${err.message}`;
+      } finally {
+        analyzeBtn.disabled = false;
+      }
+    });
+
+    function setSelectIfValid(id, val) {
+      const el = document.getElementById(id);
+      for (const opt of el.options) {
+        if (opt.value === val) {
+          el.value = val;
+          return;
+        }
+      }
+    }
+
+    function showEvidence(id, text) {
+      const el = document.getElementById(id);
+      if (text) {
+        el.textContent = `AI 動作觀察：${text}`;
+        el.classList.remove("hidden");
+      }
+    }
+
+    // 複製回饋文字
+    document.getElementById("copyFeedbackBtn").addEventListener("click", () => {
+      const count = parseInt(successCountInput.value, 10);
+      const status = count >= 6 ? "通過（6球以上）" : "繼續加油（5球以下）";
+      const summary = [
+        `【排球低手擊球同儕互評】${document.getElementById("className").value}｜${evalDateInput.value}`,
+        `擊球者：${document.getElementById("hitterName").value || "-"}｜觀察者：${document.getElementById("observerName").value || "-"}`,
+        `1. 預備姿勢（膝微彎）：${document.getElementById("crit1").value}`,
+        `2. 手臂準備（手夾緊）：${document.getElementById("crit2").value}`,
+        `3. 擊球部位（前臂打）：${document.getElementById("crit3").value}`,
+        `4. 發力方式（腿發力）：${document.getElementById("crit4").value}`,
+        `控球穩定度：${count} / 10 球（${status}）`,
+        `★ 你做得最棒的地方：${document.getElementById("strengthFeedback").value}`,
+        `★ 下次可以試試看的建議：${document.getElementById("improveFeedback").value}`
+      ].join("
+");
+
+      navigator.clipboard.writeText(summary).then(() => {
+        alert("已複製同儕互評回饋文字！");
+      });
+    });
+
+    // 儲存紀錄至表格
+    document.getElementById("saveRecordBtn").addEventListener("click", () => {
+      const count = parseInt(successCountInput.value, 10);
+      const record = {
+        classDate: `${document.getElementById("className").value} (${evalDateInput.value})`,
+        hitter: document.getElementById("hitterName").value || "未填",
+        observer: document.getElementById("observerName").value || "未填",
+        crit1: document.getElementById("crit1").value,
+        crit2: document.getElementById("crit2").value,
+        crit3: document.getElementById("crit3").value,
+        crit4: document.getElementById("crit4").value,
+        count: `${count}/10`,
+        status: count >= 6 ? "通過" : "繼續加油",
+        feedback: `優點：${document.getElementById("strengthFeedback").value}｜建議：${document.getElementById("improveFeedback").value}`
+      };
+      savedRecords.push(record);
+      renderTable();
+    });
+
+    function renderTable() {
+      const tbody = document.getElementById("recordsTbody");
+      tbody.innerHTML = "";
+      savedRecords.forEach(r => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td class="p-2.5">${r.classDate}</td>
+          <td class="p-2.5 font-semibold">${r.hitter}</td>
+          <td class="p-2.5">${r.observer}</td>
+          <td class="p-2.5">${r.crit1}</td>
+          <td class="p-2.5">${r.crit2}</td>
+          <td class="p-2.5">${r.crit3}</td>
+          <td class="p-2.5">${r.crit4}</td>
+          <td class="p-2.5 font-bold">${r.count}</td>
+          <td class="p-2.5">${r.status}</td>
+          <td class="p-2.5">${r.feedback}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // 匯出 CSV
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      if (savedRecords.length === 0) {
+        alert("目前尚無互評紀錄可匯出！");
+        return;
+      }
+      const headers = ["班級日期", "擊球者", "觀察者", "預備姿勢(膝微彎)", "手臂準備(手夾緊)", "擊球部位(前臂打)", "發力方式(腿發力)", "成功球數", "結果", "回饋與建議"];
+      const rows = savedRecords.map(r =>
+        [r.classDate, r.hitter, r.observer, r.crit1, r.crit2, r.crit3, r.crit4, r.count, r.status, r.feedback]
+          .map(v => `"${String(v).replace(/"/g, '""')}"`)
+          .join(",")
+      );
+      const csvContent = "﻿" + [headers.join(","), ...rows].join("
+");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `排球低手擊球同儕互評_${evalDateInput.value}.csv`;
+      link.click();
+    });
+  </script>
+</body>
+</html>
